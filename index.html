@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Student Management System</title>
+
+<style>
+body { font-family: Arial; background:#eef3f8; margin:0; }
+header { background:#1f2937; color:white; text-align:center; padding:15px; }
+.card { background:white; padding:15px; margin:15px; border-radius:10px; }
+input, select { padding:8px; margin:5px; }
+button { padding:6px 10px; margin:3px; cursor:pointer; border:none; color:white; background:#2563eb; }
+.delete { background:red; }
+.edit { background:orange; }
+.container { display:none; }
+table { width:100%; border-collapse:collapse; }
+th, td { border:1px solid #ddd; padding:8px; text-align:center; }
+th { background:#374151; color:white; }
+.center { display:flex; justify-content:center; align-items:center; height:80vh; }
+</style>
+
+</head>
+<body>
+
+<header>
+<h2>🎓 Student Management System</h2>
+</header>
+
+<div class="center" id="loginPage">
+<div class="card">
+<h3>Login</h3>
+<input id="username" placeholder="Username"><br>
+<input id="password" type="password" placeholder="Password"><br>
+<button onclick="login()">Login</button>
+</div>
+</div>
+
+<div class="container" id="dashboard">
+
+<div class="card">
+<h3>Add / Update Student</h3>
+<input type="hidden" id="editIndex">
+<input id="roll" placeholder="Roll No">
+<input id="name" placeholder="Name">
+<input id="age" placeholder="Age">
+<input id="course" placeholder="Course">
+<button onclick="saveStudent()">Save / Update</button>
+</div>
+
+<div class="card">
+<h3>Students</h3>
+<table>
+<thead>
+<tr>
+<th>Roll</th><th>Name</th><th>Age</th><th>Course</th>
+<th>%</th><th>Result</th><th>Action</th>
+</tr>
+</thead>
+<tbody id="studentList"></tbody>
+</table>
+</div>
+
+<div class="card">
+<h3>Attendance</h3>
+<input id="attRoll" placeholder="Roll No">
+<select id="status">
+<option value="Present">Present</option>
+<option value="Absent">Absent</option>
+</select>
+<button onclick="addAttendance()">Mark</button>
+<ul id="attList"></ul>
+</div>
+
+<div class="card">
+<h3>Results</h3>
+<input id="resRoll" placeholder="Roll No">
+<input id="marks" placeholder="Marks">
+<button onclick="addResult()">Add</button>
+<ul id="resList"></ul>
+</div>
+
+<button onclick="logout()">Logout</button>
+
+</div>
+
+<script>
+
+// LOGIN
+function login(){
+let u = document.getElementById("username").value.trim();
+let p = document.getElementById("password").value.trim();
+
+if(u === "admin" && p === "1234"){
+document.getElementById("loginPage").style.display = "none";
+document.getElementById("dashboard").style.display = "block";
+render();
+}else alert("Wrong login");
+}
+
+function logout(){ location.reload(); }
+
+// DATA
+let students = JSON.parse(localStorage.getItem("students")) || [];
+let attendance = JSON.parse(localStorage.getItem("attendance")) || [];
+let results = JSON.parse(localStorage.getItem("results")) || [];
+
+// SAVE / UPDATE STUDENT
+function saveStudent(){
+
+let index = document.getElementById("editIndex").value;
+
+let roll = document.getElementById("roll").value.trim();
+let name = document.getElementById("name").value.trim();
+let age = document.getElementById("age").value.trim();
+let course = document.getElementById("course").value.trim();
+
+if(!roll || !name || !age || !course){
+alert("Fill all fields");
+return;
+}
+
+let obj = {roll, name, age, course};
+
+if(index === ""){
+students.push(obj);
+}else{
+let oldRoll = students[index].roll;
+students[index] = obj;
+
+// sync update
+attendance.forEach(a=>{
+if(a.roll === oldRoll) a.roll = roll;
+});
+results.forEach(r=>{
+if(r.roll === oldRoll) r.roll = roll;
+});
+}
+
+save();
+clearForm();
+render();
+}
+
+// EDIT STUDENT
+function editStudent(i){
+let s = students[i];
+
+roll.value = s.roll;
+name.value = s.name;
+age.value = s.age;
+course.value = s.course;
+
+editIndex.value = i;
+}
+
+// DELETE STUDENT
+function deleteStudent(i){
+let r = students[i].roll;
+
+students.splice(i,1);
+attendance = attendance.filter(a=>a.roll !== r);
+results = results.filter(r2=>r2.roll !== r);
+
+save();
+render();
+}
+
+// RENDER STUDENTS
+function renderStudents(){
+
+studentList.innerHTML = "";
+
+students.forEach((s,i)=>{
+
+let stuAtt = attendance.filter(a=>a.roll === s.roll);
+let present = stuAtt.filter(a=>a.status === "Present").length;
+let percent = stuAtt.length ? ((present/stuAtt.length)*100).toFixed(1) : "0";
+
+let stuRes = results.find(r=>r.roll === s.roll);
+let marks = stuRes && stuRes.marks ? stuRes.marks : "-";
+
+studentList.innerHTML += `
+<tr>
+<td>${s.roll}</td>
+<td>${s.name}</td>
+<td>${s.age}</td>
+<td>${s.course}</td>
+<td>${percent}%</td>
+<td>${marks}</td>
+<td>
+<button class="edit" onclick="editStudent(${i})">Edit</button>
+<button class="delete" onclick="deleteStudent(${i})">Delete</button>
+</td>
+</tr>`;
+});
+}
+
+// ADD ATTENDANCE (FIXED)
+function addAttendance(){
+
+let roll = document.getElementById("attRoll").value.trim();
+
+// 🔥 SAFE VALUE READ
+let select = document.getElementById("status");
+let statusValue = select.options[select.selectedIndex].value;
+
+if(!roll){
+alert("Enter roll");
+return;
+}
+
+// force correct value
+if(statusValue !== "Present" && statusValue !== "Absent"){
+statusValue = "Present";
+}
+
+attendance.push({
+roll: roll,
+status: statusValue,
+date: new Date().toLocaleDateString()
+});
+
+save();
+render();
+}
+
+// RENDER ATTENDANCE (NO BUG)
+function renderAttendance(){
+
+attList.innerHTML = "";
+
+attendance.forEach((a,i)=>{
+
+let roll = a.roll || "-";
+
+// FINAL SAFE FIX
+let status = (a.status === "Present" || a.status === "Absent") ? a.status : "Present";
+
+let date = a.date || "-";
+
+attList.innerHTML += `
+<li>
+${roll} - ${status} (${date})
+<button onclick="editAttendance(${i})">Edit</button>
+<button onclick="deleteAttendance(${i})">Delete</button>
+</li>
+`;
+});
+}
+
+// EDIT ATTENDANCE
+function editAttendance(i){
+
+let a = attendance[i];
+
+attRoll.value = a.roll;
+status.value = (a.status === "Present" || a.status === "Absent") ? a.status : "Present";
+
+attendance.splice(i,1);
+
+save();
+render();
+}
+
+// DELETE ATTENDANCE
+function deleteAttendance(i){
+attendance.splice(i,1);
+save();
+render();
+}
+
+// ADD RESULT
+function addResult(){
+
+let roll = resRoll.value.trim();
+let marks = document.getElementById("marks").value.trim();
+
+if(!roll || !marks){
+alert("Fill all");
+return;
+}
+
+results.push({roll, marks});
+save();
+render();
+}
+
+// RENDER RESULTS
+function renderResults(){
+
+resList.innerHTML = "";
+
+results.forEach((r,i)=>{
+let roll = r.roll || "-";
+let marks = r.marks || "-";
+
+resList.innerHTML += `
+<li>
+${roll} - ${marks}
+<button onclick="deleteResult(${i})">Delete</button>
+</li>`;
+});
+}
+
+// DELETE RESULT
+function deleteResult(i){
+results.splice(i,1);
+save();
+render();
+}
+
+// SAVE
+function save(){
+localStorage.setItem("students", JSON.stringify(students));
+localStorage.setItem("attendance", JSON.stringify(attendance));
+localStorage.setItem("results", JSON.stringify(results));
+}
+
+// CLEAR FORM
+function clearForm(){
+roll.value="";
+name.value="";
+age.value="";
+course.value="";
+editIndex.value="";
+}
+
+// MAIN
+function render(){
+renderStudents();
+renderAttendance();
+renderResults();
+}
+
+render();
+
+</script>
+
+</body>
+</html>
